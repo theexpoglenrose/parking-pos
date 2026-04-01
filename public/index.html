@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Parking Payment</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #0a0a0a;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      font-family: 'Segoe UI', sans-serif;
+      color: white;
+    }
+
+    .logo {
+      font-size: 1.2rem;
+      font-weight: 600;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: #888;
+      margin-bottom: 10px;
+    }
+
+    .venue {
+      font-size: 1.8rem;
+      font-weight: 700;
+      margin-bottom: 60px;
+      color: white;
+    }
+
+    .price-tag {
+      font-size: 5rem;
+      font-weight: 800;
+      color: #f5c518;
+      margin-bottom: 10px;
+      line-height: 1;
+    }
+
+    .price-label {
+      font-size: 1.2rem;
+      color: #888;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      margin-bottom: 50px;
+    }
+
+    #chargeBtn {
+      background: #f5c518;
+      color: #0a0a0a;
+      border: none;
+      border-radius: 20px;
+      padding: 30px 80px;
+      font-size: 2rem;
+      font-weight: 800;
+      cursor: pointer;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      transition: all 0.2s ease;
+      box-shadow: 0 0 40px rgba(245, 197, 24, 0.3);
+      min-width: 320px;
+    }
+
+    #chargeBtn:hover:not(:disabled) {
+      transform: scale(1.05);
+      box-shadow: 0 0 60px rgba(245, 197, 24, 0.5);
+    }
+
+    #chargeBtn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .status-box {
+      margin-top: 40px;
+      padding: 20px 40px;
+      border-radius: 16px;
+      font-size: 1.2rem;
+      font-weight: 600;
+      text-align: center;
+      min-width: 320px;
+      display: none;
+    }
+
+    .status-box.waiting {
+      background: #1a1a2e;
+      border: 2px solid #4444ff;
+      color: #8888ff;
+      display: block;
+    }
+
+    .status-box.success {
+      background: #0d2b0d;
+      border: 2px solid #00cc44;
+      color: #00ff55;
+      display: block;
+    }
+
+    .status-box.error {
+      background: #2b0d0d;
+      border: 2px solid #cc2200;
+      color: #ff4422;
+      display: block;
+    }
+
+    .reader-status {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      font-size: 0.8rem;
+      color: #444;
+    }
+
+    .dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #444;
+      margin-right: 6px;
+    }
+
+    .dot.online { background: #00ff55; }
+
+    .spinner {
+      display: inline-block;
+      width: 20px;
+      height: 20px;
+      border: 3px solid rgba(0,0,0,0.2);
+      border-top-color: #0a0a0a;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      vertical-align: middle;
+      margin-right: 10px;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="logo">Texas Amphitheater</div>
+  <div class="venue">Parking</div>
+
+  <div class="price-tag">$10</div>
+  <div class="price-label">Per Vehicle</div>
+
+  <button id="chargeBtn" onclick="charge()">
+    TAP TO PAY
+  </button>
+
+  <div class="status-box" id="statusBox"></div>
+
+  <div class="reader-status">
+    <span class="dot" id="dot"></span>
+    <span id="readerLabel">Checking reader...</span>
+  </div>
+
+  <script>
+    // Check reader status on load
+    async function checkReader() {
+      try {
+        const res = await fetch('/reader-status');
+        const data = await res.json();
+        const dot = document.getElementById('dot');
+        const label = document.getElementById('readerLabel');
+        if (data.status === 'online') {
+          dot.className = 'dot online';
+          label.textContent = `${data.name} — Online`;
+        } else {
+          dot.className = 'dot';
+          label.textContent = `Reader offline — check WiFi`;
+        }
+      } catch {
+        document.getElementById('readerLabel').textContent = 'Cannot reach server';
+      }
+    }
+
+    async function charge() {
+      const btn = document.getElementById('chargeBtn');
+      const box = document.getElementById('statusBox');
+
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner"></span> Processing...';
+      box.className = 'status-box waiting';
+      box.textContent = '💳 Present card to reader...';
+
+      try {
+        const res = await fetch('/charge', { method: 'POST' });
+        const data = await res.json();
+
+        if (data.success) {
+          box.className = 'status-box success';
+          box.textContent = '✅ Payment Accepted! $10.00';
+          btn.innerHTML = 'TAP TO PAY';
+          setTimeout(() => {
+            box.className = 'status-box';
+            btn.disabled = false;
+          }, 4000);
+        } else {
+          box.className = 'status-box error';
+          box.textContent = '❌ ' + data.error;
+          btn.innerHTML = 'TAP TO PAY';
+          btn.disabled = false;
+        }
+      } catch (err) {
+        box.className = 'status-box error';
+        box.textContent = '❌ Could not reach server';
+        btn.innerHTML = 'TAP TO PAY';
+        btn.disabled = false;
+      }
+    }
+
+    checkReader();
+    setInterval(checkReader, 30000);
+  </script>
+</body>
+</html>
